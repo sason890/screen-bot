@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coin Rush - Endless Runner</title>
+
+<style>
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: #10172b;
+  color: white;
+  font-family: Arial, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+}
+
+.game-container {
+  width: 100%;
+  max-width: 950px;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+}
+
+.logo {
+  font-size: 25px;
+  font-weight: 900;
+  color: #ffd43b;
+}
+
+.stats {
+  display: flex;
+  gap: 12px;
+}
+
+.stat {
+  background: #202b47;
+  padding: 10px 15px;
+  border-radius: 12px;
+  font-weight: bold;
+}
+
+.game-box {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #70c5ff;
+  border: 3px solid #344365;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 18, 40, 0.78);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 20px;
+}
+
+.overlay h1 {
+  font-size: clamp(32px, 7vw, 55px);
+  color: #ffd43b;
+  margin-bottom: 12px;
+}
+
+.overlay p {
+  font-size: 16px;
+  margin-bottom: 22px;
+  line-height: 1.7;
+}
+
+.main-btn {
+  border: none;
+  border-radius: 30px;
+  background: #ffbd24;
+  color: #18213b;
+  padding: 15px 40px;
+  font-size: 18px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.main-btn:active {
+  transform: scale(.96);
+}
+
+#pauseBtn {
+  border: none;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #354568;
+  color: white;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.instructions {
+  text-align: center;
+  color: #c5cee2;
+  margin-top: 16px;
+  line-height: 1.7;
+  font-size: 14px;
+}
+
+.hidden {
+  display: none;
+}
+
+@media(max-width: 550px) {
+  .logo { font-size: 19px; }
+  .stat { padding: 8px; font-size: 12px; }
+  .stats { gap: 5px; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="game-container">
+
+  <div class="header">
+    <div class="logo">🪙 COIN RUSH</div>
+
+    <div class="stats">
+      <div class="stat">Score: <span id="score">0</span></div>
+      <div class="stat">Coins: <span id="coins">0</span></div>
+      <button id="pauseBtn">Pause</button>
+    </div>
+  </div>
+
+  <div class="game-box">
+
+    <canvas id="game" width="900" height="450"></canvas>
+
+    <div class="overlay" id="startScreen">
+      <h1>COIN RUSH</h1>
+      <p>
+        Run as far as you can!<br>
+        Collect coins and avoid obstacles.<br>
+        How high can you score?
+      </p>
+      <button class="main-btn" id="startBtn">PLAY NOW</button>
+    </div>
+
+    <div class="overlay hidden" id="gameOverScreen">
+      <h1>GAME OVER!</h1>
+      <p>
+        Your score: <strong id="finalScore">0</strong><br>
+        Coins collected: <strong id="finalCoins">0</strong><br>
+        Best score: <strong id="bestScore">0</strong>
+      </p>
+      <button class="main-btn" id="restartBtn">PLAY AGAIN</button>
+    </div>
+
+    <div class="overlay hidden" id="pauseScreen">
+      <h1>PAUSED</h1>
+      <p>Take a break. Your run is waiting!</p>
+      <button class="main-btn" id="resumeBtn">RESUME</button>
+    </div>
+
+  </div>
+
+  <div class="instructions">
+    🖥️ Computer: Press SPACE or UP ARROW to jump.<br>
+    📱 Mobile: Tap the screen to jump.<br>
+    Collect gold coins and avoid the red obstacles!
+  </div>
+
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const W = 900;
+const H = 450;
+const ground = 365;
+
+let player;
+let obstacles = [];
+let coinsList = [];
+let particles = [];
+
+let score = 0;
+let coins = 0;
+let speed = 6;
+let frame = 0;
+let running = false;
+let paused = false;
+let gameOver = false;
+let animationId = null;
+
+let best = Number(localStorage.getItem("coinRushBest") || 0);
+
+const scoreDisplay = document.getElementById("score");
+const coinsDisplay = document.getElementById("coins");
+
+const startScreen = document.getElementById("startScreen");
+const gameOverScreen = document.getElementById("gameOverScreen");
+const pauseScreen = document.getElementById("pauseScreen");
+
+function newPlayer() {
+  return {
+    x: 110,
+    y: ground - 65,
+    w: 48,
+    h: 65,
+    vy: 0,
+    jumping: false,
+    jumps: 0,
+    rotation: 0
+  };
+}
+
+function resetGame() {
+  player = newPlayer();
+
+  obstacles = [];
+  coinsList = [];
+  particles = [];
+
+  score = 0;
+  coins = 0;
+  speed = 6;
+  frame = 0;
+
+  gameOver = false;
+  paused = false;
+  running = true;
+
+  scoreDisplay.textContent = "0";
+  coinsDisplay.textContent = "0";
+
+  startScreen.classList.add("hidden");
+  gameOverScreen.classList.add("hidden");
+  pauseScreen.classList.add("hidden");
+
+  document.getElementById("pauseBtn").textContent = "Pause";
+
+  if (animationId) cancelAnimationFrame(animationId);
+  loop();
+}
+
+function jump() {
+  if (!running || paused || gameOver) return;
+
+  if (player.jumps < 2) {
+    player.vy = player.jumps === 0 ? -15 : -12;
+    player.jumps++;
+    player.jumping = true;
+
+    createParticles(
+      player.x + 20,
+      player.y + player.h,
+      "#ffffff",
+      5
+    );
+  }
+}
+
+function spawnObstacle() {
+  const height = 35 + Math.random() * 25;
+  const width = 28 + Math.random() * 22;
+
+  obstacles.push({
+    x: W + 20,
+    y: ground - height,
+    w: width,
+    h: height
+  });
+}
+
+function spawnCoins() {
+  const amount = 4 + Math.floor(Math.random() * 3);
+  const startX = W + 30;
+  const baseY = ground - 115 - Math.random() * 75;
+
+  for (let i = 0; i < amount; i++) {
+    coinsList.push({
+      x: startX + i * 48,
+      y: baseY + Math.sin(i * .7) * 15,
+      r: 12,
+      collected: false
+    });
+  }
+}
+
+function createParticles(x, y, color, amount) {
+  for (let i = 0; i < amount; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - .5) * 7,
+      vy: (Math.random() - .5) * 7,
+      life: 25,
+      color
+    });
+  }
+}
+
+function drawBackground() {
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#65c8ff");
+  sky.addColorStop(1, "#d1f1ff");
+
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // Sun
+  ctx.fillStyle = "#fff3a1";
+  ctx.beginPath();
+  ctx.arc(750, 85, 42, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Mountains
+  ctx.fillStyle = "#83c6a0";
+  ctx.beginPath();
+  ctx.moveTo(0, 290);
+  ctx.lineTo(150, 150);
+  ctx.lineTo(310, 290);
+  ctx.lineTo(480, 170);
+  ctx.lineTo(650, 290);
+  ctx.lineTo(790, 175);
+  ctx.lineTo(900, 290);
+  ctx.fill();
+
+  // Clouds
+  ctx.fillStyle = "rgba(255,255,255,.8)";
+
+  for (let i = 0; i < 4; i++) {
+    let x = ((i * 260 - frame * .4) % 1100 + 1100) % 1100 - 100;
+    let y = 75 + i % 2 * 55;
+
+    ctx.beginPath();
+    ctx.arc(x, y, 24, 0, Math.PI * 2);
+    ctx.arc(x + 27, y - 10, 30, 0, Math.PI * 2);
+    ctx.arc(x + 57, y, 22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Ground
+  ctx.fillStyle = "#50b65a";
+  ctx.fillRect(0, ground, W, H - ground);
+
+  ctx.fillStyle = "#347c38";
+  ctx.fillRect(0, ground + 14, W, H - ground);
+
+  ctx.fillStyle = "#a5df70";
+
+  for (let i = 0; i < 35; i++) {
+    let x = ((i * 35 - frame * speed) % W + W) % W;
+    ctx.fillRect(x, ground + 20, 15, 4);
+  }
+}
+
+function drawPlayer() {
+  ctx.save();
+
+  const x = player.x;
+  const y = player.y;
+
+  // Body
+  ctx.fillStyle = "#ff9e36";
+  ctx.beginPath();
+  ctx.roundRect(x, y + 12, player.w, player.h - 12, 12);
+  ctx.fill();
+
+  // Head
+  ctx.fillStyle = "#ffd2a0";
+  ctx.beginPath();
+  ctx.arc(x + 24, y + 10, 19, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Hair
+  ctx.fillStyle = "#36221c";
+  ctx.beginPath();
+  ctx.arc(x + 24, y + 2, 19, Math.PI, Math.PI * 2);
+  ctx.fill();
+
+  // Eye
+  ctx.fillStyle = "#18213b";
+  ctx.beginPath();
+  ctx.arc(x + 31, y + 10, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Smile
+  ctx.strokeStyle = "#9a5036";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x + 28, y + 16, 6, .2, 1.4);
+  ctx.stroke();
+
+  // Legs
+  ctx.fillStyle = "#244c9b";
+
+  const legMove = running && !paused && !gameOver
+    ? Math.sin(frame * .4) * 7
+    : 0;
+
+  ctx.fillRect(x + 7, y + player.h - 5, 12, 10 + legMove);
+  ctx.fillRect(x + 29, y + player.h - 5, 12, 10 - legMove);
+
+  // Shoes
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(x + 4, y + player.h + 3 + legMove, 17, 6);
+  ctx.fillRect(x + 27, y + player.h + 3 - legMove, 17, 6);
+
+  ctx.restore();
+}
+
+function drawObstacle(o) {
+  ctx.fillStyle = "#e74747";
+  ctx.beginPath();
+  ctx.roundRect(o.x, o.y, o.w, o.h, 7);
+  ctx.fill();
+
+  ctx.fillStyle = "#ff8585";
+  ctx.fillRect(o.x + 6, o.y + 5, 6, o.h - 10);
+
+  ctx.fillStyle = "#9d2525";
+  ctx.fillRect(o.x + o.w - 7, o.y + 5, 4, o.h - 10);
+}
+
+function drawCoin(c) {
+  ctx.save();
+
+  ctx.fillStyle = "#ffbf00";
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#fff17b";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.fillStyle = "#9c6900";
+  ctx.font = "bold 15px Arial";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("$", c.x, c.y);
+
+  ctx.restore();
+}
+
+function drawParticles() {
+  particles.forEach(p => {
+    ctx.globalAlpha = p.life / 25;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x, p.y, 5, 5);
+
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life--;
+  });
+
+  ctx.globalAlpha = 1;
+  particles = particles.filter(p => p.life > 0);
+}
+
+function collision(a, b) {
+  return (
+    a.x + 8 < b.x + b.w &&
+    a.x + a.w - 8 > b.x &&
+    a.y + 8 < b.y + b.h &&
+    a.y + a.h > b.y
+  );
+}
+
+function collectCoins() {
+  coinsList.forEach(c => {
+    if (c.collected) return;
+
+    const dx = player.x + player.w / 2 - c.x;
+    const dy = player.y + player.h / 2 - c.y;
+
+    if (Math.sqrt(dx * dx + dy * dy) < 36) {
+      c.collected = true;
+      coins++;
+      coinsDisplay.textContent = coins;
+
+      createParticles(c.x, c.y, "#ffcc33", 9);
+    }
+  });
+}
+
+function endGame() {
+  running = false;
+  gameOver = true;
+
+  best = Math.max(best, score);
+  localStorage.setItem("coinRushBest", best);
+
+  document.getElementById("finalScore").textContent = score;
+  document.getElementById("finalCoins").textContent = coins;
+  document.getElementById("bestScore").textContent = best;
+
+  gameOverScreen.classList.remove("hidden");
+}
+
+function update() {
+  if (!running || paused || gameOver) return;
+
+  frame++;
+  score += 1;
+  speed = 6 + Math.min(score / 500, 7);
+
+  scoreDisplay.textContent = score;
+
+  // Player physics
+  player.vy += .65;
+  player.y += player.vy;
+
+  if (player.y + player.h >= ground) {
+    player.y = ground - player.h;
+    player.vy = 0;
+    player.jumps = 0;
+    player.jumping = false;
+  }
+
+  // Spawn obstacles
+  if (frame % Math.max(45, Math.floor(105 - speed * 3)) === 0) {
+    spawnObstacle();
+  }
+
+  // Spawn coins
+  if (frame % 110 === 0) {
+    spawnCoins();
+  }
+
+  // Move obstacles
+  obstacles.forEach(o => {
+    o.x -= speed;
+
+    if (collision(player, o)) {
+      endGame();
+    }
+  });
+
+  obstacles = obstacles.filter(o => o.x + o.w > 0);
+
+  // Move coins
+  coinsList.forEach(c => {
+    c.x -= speed;
+  });
+
+  collectCoins();
+
+  coinsList = coinsList.filter(c => c.x > -30 && !c.collected);
+}
+
+function draw() {
+  drawBackground();
+
+  coinsList.forEach(drawCoin);
+  obstacles.forEach(drawObstacle);
+
+  drawPlayer();
+  drawParticles();
+}
+
+function loop() {
+  update();
+  draw();
+
+  if (running && !paused && !gameOver) {
+    animationId = requestAnimationFrame(loop);
+  }
+}
+
+// Controls
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" || e.code === "ArrowUp") {
+    e.preventDefault();
+    jump();
+  }
+
+  if (e.code === "Escape" && running) {
+    togglePause();
+  }
+});
+
+canvas.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  jump();
+});
+
+function togglePause() {
+  if (!running || gameOver) return;
+
+  paused = !paused;
+
+  document.getElementById("pauseBtn").textContent =
+    paused ? "Resume" : "Pause";
+
+  if (paused) {
+    pauseScreen.classList.remove("hidden");
+  } else {
+    pauseScreen.classList.add("hidden");
+    loop();
+  }
+}
+
+document.getElementById("startBtn").onclick = resetGame;
+document.getElementById("restartBtn").onclick = resetGame;
+document.getElementById("pauseBtn").onclick = togglePause;
+document.getElementById("resumeBtn").onclick = togglePause;
+
+// Initial screen
+player = newPlayer();
+draw();
+
+</script>
+</body>
+</html>
