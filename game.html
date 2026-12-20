@@ -3,284 +3,268 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Coin Rush - Play and Win</title>
-
+<title>Coin Rush</title>
 <style>
-* {
-  box-sizing: border-box;
-}
-
+* { box-sizing: border-box; }
 body {
   margin: 0;
-  padding: 20px;
-  min-height: 100vh;
-  background: #10152b;
+  background: #07152e;
   color: white;
   font-family: Arial, sans-serif;
   text-align: center;
-}
-
-h1 {
-  color: #ffd43b;
-  font-size: 36px;
-}
-
-.stats {
-  display: flex;
-  justify-content: center;
-  gap: 30px;
-  flex-wrap: wrap;
-  font-size: 20px;
-  font-weight: bold;
-  margin: 20px;
-}
-
-#gameArea {
-  position: relative;
-  width: min(100%, 750px);
-  height: 420px;
-  margin: 20px auto;
-  background: linear-gradient(135deg, #182b55, #263f78);
-  border: 4px solid #ffd43b;
-  border-radius: 20px;
   overflow: hidden;
 }
-
-#message {
-  color: #ffe477;
-  font-size: 20px;
-  margin-top: 25px;
+header {
+  padding: 12px;
+  background: #102b50;
 }
-
-.coin {
-  position: absolute;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff59d, #ffc400);
-  border: 3px solid #fff0a0;
-  box-shadow: 0 0 15px #ffcc00;
-  cursor: pointer;
+h1 { color: #ffce32; margin: 5px; }
+.stats {
+  display: flex;
+  justify-content: space-around;
+  gap: 5px;
+  padding: 12px 3px;
+  font-weight: bold;
+}
+.stat { font-size: 15px; }
+#arena {
+  display: block;
+  width: 100%;
+  height: calc(100dvh - 145px);
+  background: radial-gradient(circle, #173e68, #07152e);
+  touch-action: none;
+}
+#screen {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.82);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #694800;
-  font-weight: bold;
-  font-size: 15px;
-  user-select: none;
-  touch-action: manipulation;
+  z-index: 5;
+  padding: 20px;
 }
-
+.panel {
+  background: #102b50;
+  border: 2px solid #ffce32;
+  border-radius: 18px;
+  padding: 25px;
+  width: 100%;
+  max-width: 350px;
+}
+.panel h2 { color: #ffce32; }
 button {
-  padding: 15px 30px;
-  margin: 8px;
-  border: none;
+  background: #ffce32;
+  color: #10203b;
+  border: 0;
   border-radius: 10px;
-  background: #ffd43b;
-  color: #292000;
-  font-size: 17px;
+  padding: 14px 30px;
+  font-size: 18px;
   font-weight: bold;
   cursor: pointer;
 }
-
-button:hover {
-  background: #ffea80;
-}
-
-#result {
-  font-size: 22px;
-  font-weight: bold;
-  color: #ffd43b;
-}
-
-footer {
-  margin-top: 35px;
-  color: #aaa;
-  font-size: 13px;
-}
-
-@media(max-width: 500px) {
-  body {
-    padding: 10px;
-  }
-
-  h1 {
-    font-size: 28px;
-  }
-
-  #gameArea {
-    height: 380px;
-  }
-}
+.hidden { display: none !important; }
 </style>
 </head>
-
 <body>
 
+<header>
 <h1>🪙 COIN RUSH</h1>
+</header>
 
 <div class="stats">
-  <div>Score: <span id="score">0</span></div>
-  <div>Time: <span id="time">30</span>s</div>
-  <div>Best: <span id="best">0</span></div>
+<div class="stat">LEVEL<br><span id="level">1</span></div>
+<div class="stat">COINS<br><span id="score">0</span>/<span id="target">100</span></div>
+<div class="stat">TIME<br><span id="time">30</span>s</div>
 </div>
 
-<div id="gameArea">
-  <div id="message">Press START GAME to play!</div>
+<canvas id="arena"></canvas>
+
+<div id="screen">
+<div class="panel">
+<h2 id="heading">COIN RUSH</h2>
+<p id="message">Collect 100 coins in 30 seconds. Touch only coins. Don't touch empty space!</p>
+<button id="start">START GAME</button>
 </div>
-
-<button id="startBtn" onclick="startGame()">START GAME</button>
-<button onclick="restartGame()">RESTART</button>
-
-<div id="result"></div>
-
-<footer>
-  Coin Rush © 2026. All rights reserved.
-</footer>
+</div>
 
 <script>
-const gameArea = document.getElementById("gameArea");
-const scoreDisplay = document.getElementById("score");
-const timeDisplay = document.getElementById("time");
-const bestDisplay = document.getElementById("best");
+const canvas = document.getElementById("arena");
+const ctx = canvas.getContext("2d");
+
+const screen = document.getElementById("screen");
+const heading = document.getElementById("heading");
 const message = document.getElementById("message");
-const result = document.getElementById("result");
-const startBtn = document.getElementById("startBtn");
+const startButton = document.getElementById("start");
 
+let level = 1;
 let score = 0;
+let target = 100;
 let time = 30;
+let coins = [];
 let running = false;
-let timer;
-let spawner;
+let lastTime = 0;
+let spawnTimer = 0;
+let animation;
+let clock;
 
-let best = Number(localStorage.getItem("coinRushBest")) || 0;
-bestDisplay.textContent = best;
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width;
+  canvas.height = rect.height;
+}
+resize();
+window.addEventListener("resize", resize);
 
-function playSound() {
-  try {
-    const audio = new AudioContext();
-    const oscillator = audio.createOscillator();
-    const gain = audio.createGain();
-
-    oscillator.connect(gain);
-    gain.connect(audio.destination);
-
-    oscillator.frequency.value = 650;
-    gain.gain.value = 0.08;
-
-    oscillator.start();
-    oscillator.stop(audio.currentTime + 0.1);
-  } catch (e) {}
+function updateStats() {
+  document.getElementById("level").textContent = level;
+  document.getElementById("score").textContent = score;
+  document.getElementById("target").textContent = target;
+  document.getElementById("time").textContent = time;
 }
 
-function spawnCoin() {
+function newCoin() {
+  const r = 23;
+  const angle = Math.random() * Math.PI * 2;
+  const speed = (1.5 + level * 0.45) * (0.7 + Math.random() * 0.6);
+
+  coins.push({
+    x: r + Math.random() * (canvas.width - 2*r),
+    y: r + Math.random() * (canvas.height - 2*r),
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    r
+  });
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  coins.forEach(c => {
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffce32";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#fff1a3";
+    ctx.stroke();
+
+    ctx.fillStyle = "#9b5700";
+    ctx.font = "bold 22px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("₦", c.x, c.y);
+  });
+}
+
+function loop(timestamp) {
   if (!running) return;
 
-  const coin = document.createElement("div");
-  coin.className = "coin";
+  const dt = Math.min((timestamp - lastTime) / 16.67, 2);
+  lastTime = timestamp;
 
-  const value = Math.random() < 0.2 ? 10 :
-                Math.random() < 0.5 ? 5 : 1;
+  spawnTimer += dt;
+  const interval = Math.max(7, 18 - level);
 
-  coin.textContent = "+" + value;
+  if (spawnTimer >= interval) {
+    newCoin();
+    spawnTimer = 0;
+  }
 
-  const maxX = gameArea.clientWidth - 55;
-  const maxY = gameArea.clientHeight - 55;
+  coins.forEach(c => {
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
 
-  coin.style.left = Math.random() * maxX + "px";
-  coin.style.top = Math.random() * maxY + "px";
+    if (c.x < c.r || c.x > canvas.width - c.r) c.vx *= -1;
+    if (c.y < c.r || c.y > canvas.height - c.r) c.vy *= -1;
 
-  coin.addEventListener("pointerdown", function() {
-    if (!running) return;
-
-    score += value;
-    scoreDisplay.textContent = score;
-
-    playSound();
-    coin.remove();
+    c.x = Math.max(c.r, Math.min(canvas.width-c.r, c.x));
+    c.y = Math.max(c.r, Math.min(canvas.height-c.r, c.y));
   });
 
-  gameArea.appendChild(coin);
-
-  setTimeout(() => {
-    if (coin.parentNode) coin.remove();
-  }, 2500);
+  draw();
+  animation = requestAnimationFrame(loop);
 }
 
-function startGame() {
-  if (running) return;
-
+function beginLevel() {
   score = 0;
+  target = 100 + (level - 1) * 30;
   time = 30;
+  coins = [];
+  spawnTimer = 0;
+  updateStats();
 
-  scoreDisplay.textContent = score;
-  timeDisplay.textContent = time;
-  result.textContent = "";
-  message.textContent = "Collect the coins!";
+  for (let i = 0; i < 5; i++) newCoin();
 
-  gameArea.querySelectorAll(".coin").forEach(c => c.remove());
-
+  screen.classList.add("hidden");
   running = true;
-  startBtn.disabled = true;
-  startBtn.style.opacity = "0.5";
+  lastTime = performance.now();
+  animation = requestAnimationFrame(loop);
 
-  spawnCoin();
-
-  spawner = setInterval(spawnCoin, 750);
-
-  timer = setInterval(() => {
+  clearInterval(clock);
+  clock = setInterval(() => {
+    if (!running) return;
     time--;
-    timeDisplay.textContent = time;
+    updateStats();
 
-    if (time <= 0) {
-      endGame();
-    }
+    if (time <= 0) fail();
   }, 1000);
 }
 
-function endGame() {
+function showScreen(title, text, buttonText) {
   running = false;
+  cancelAnimationFrame(animation);
+  clearInterval(clock);
+  heading.textContent = title;
+  message.textContent = text;
+  startButton.textContent = buttonText;
+  screen.classList.remove("hidden");
+}
 
-  clearInterval(timer);
-  clearInterval(spawner);
+function fail() {
+  showScreen("GAME OVER!", "You failed! You reached " + score +
+    " out of " + target + " coins on Level " + level + ".", "TRY AGAIN");
+  level = Math.max(1, level);
+}
 
-  gameArea.querySelectorAll(".coin").forEach(c => c.remove());
+function winLevel() {
+  level++;
+  showScreen("LEVEL UNLOCKED!", "Excellent! You unlocked Level " +
+    level + ". The coins will move faster. Your next target is " +
+    (100 + (level - 1) * 30) + " coins.", "NEXT LEVEL");
+}
 
-  message.textContent = "GAME OVER!";
-  result.textContent = "You scored " + score + " points!";
+canvas.addEventListener("pointerdown", e => {
+  if (!running) return;
 
-  if (score > best) {
-    best = score;
-    localStorage.setItem("coinRushBest", best);
-    bestDisplay.textContent = best;
-    result.textContent += " New High Score!";
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+
+  const index = coins.findIndex(c =>
+    Math.hypot(x - c.x, y - c.y) <= c.r + 5
+  );
+
+  if (index === -1) {
+    fail();
+    return;
   }
 
-  startBtn.disabled = false;
-  startBtn.style.opacity = "1";
-}
+  coins.splice(index, 1);
+  score++;
+  updateStats();
 
-function restartGame() {
-  clearInterval(timer);
-  clearInterval(spawner);
+  if (score >= target) winLevel();
+});
 
-  running = false;
+startButton.addEventListener("click", () => {
+  if (level === 1 && heading.textContent === "GAME OVER!") {
+    level = 1;
+  }
+  beginLevel();
+});
 
-  gameArea.querySelectorAll(".coin").forEach(c => c.remove());
-
-  score = 0;
-  time = 30;
-
-  scoreDisplay.textContent = "0";
-  timeDisplay.textContent = "30";
-
-  message.textContent = "Press START GAME to play!";
-  result.textContent = "";
-
-  startBtn.disabled = false;
-  startBtn.style.opacity = "1";
-}
+updateStats();
 </script>
-
 </body>
 </html>
